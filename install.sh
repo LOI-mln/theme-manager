@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds ~/Applications/ThemeManager.app, a launcher for app.py
-set -e
+# Builds ~/Applications/ThemeManager.app, a launcher for the Python package.
+set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 APP="$HOME/Applications/ThemeManager.app"
 mkdir -p "$APP/Contents/MacOS"
@@ -21,7 +21,8 @@ PLIST
 cat > "$APP/Contents/MacOS/ThemeManager" <<LAUNCH
 #!/bin/bash
 export PATH="/opt/homebrew/bin:/usr/local/bin:\$PATH"
-exec python3 "$SRC/app.py"
+cd "$SRC"
+exec python3 -m theme_manager
 LAUNCH
 chmod +x "$APP/Contents/MacOS/ThemeManager"
 echo "Installed $APP"

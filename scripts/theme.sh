@@ -3,13 +3,14 @@
 # Usage: theme
 # Ou avec un wallpaper spécifique: theme /chemin/vers/image.jpg
 
-set -e
-exec > /tmp/theme.log 2>&1
-echo "--- Script started at $(date) ---"
-echo "Args: $@"
+set -euo pipefail
+
+# Set THEME_LOG=/path/to/file to also keep a log of each run.
+if [ -n "${THEME_LOG:-}" ]; then
+  exec > >(tee -a "$THEME_LOG") 2>&1
+fi
 
 # ─── Config ───────────────────────────────────────────────────────────────────
-export PYTHONPATH="$HOME/Library/Python/3.9/lib/python/site-packages:${PYTHONPATH:-}"
 export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
 SKETCHYBAR_COLORS="$HOME/.config/sketchybar/colors.lua"
 KITTY_COLORS_FILE="$HOME/.config/kitty/colors.conf"
@@ -18,7 +19,7 @@ BORDERS_CONFIG="$HOME/.config/borders/bordersrc"
 MATUGEN="$HOME/.cargo/bin/matugen"
 
 # ─── 1. Trouver le wallpaper actif ────────────────────────────────────────────
-if [ -n "$1" ]; then
+if [ -n "${1:-}" ]; then
   WALLPAPER="$1"
 else
   WALLPAPER=$(osascript -e 'tell application "System Events" to get picture of current desktop')
@@ -33,25 +34,26 @@ echo "🖼  Wallpaper: $WALLPAPER"
 
 # ─── 2. Extraire la couleur dominante de l'image ─────────────────────────────
 echo "🎨 Extraction de la couleur dominante..."
-if [ -n "$2" ]; then
+if [ -n "${2:-}" ]; then
   # Couleur pré-extraite passée en argument
   FIRST_COLOR="$2"
 else
-  FIRST_COLOR=$(/usr/bin/python3 -c "
+  FIRST_COLOR=$(python3 -c "
+import sys
 from PIL import Image
-img = Image.open('$WALLPAPER').convert('RGB')
+img = Image.open(sys.argv[1]).convert('RGB')
 img.thumbnail((50,50))
 pixels = list(img.getdata())
 r = sum(p[0] for p in pixels)//len(pixels)
 g = sum(p[1] for p in pixels)//len(pixels)
 b = sum(p[2] for p in pixels)//len(pixels)
 print(f'#{r:02x}{g:02x}{b:02x}')
-" 2>/dev/null || true)
+" "$WALLPAPER" 2>/dev/null || true)
 fi
 
 if [ -z "$FIRST_COLOR" ]; then
   echo "❌ Impossible d'extraire la couleur (pillow installé ?)"
-  echo "   pip3 install pillow --break-system-packages"
+  echo "   pip3 install pillow"
   exit 1
 fi
 
@@ -72,11 +74,11 @@ fi
 
 # ─── 4. Extraire les couleurs depuis le JSON ──────────────────────────────────
 get_color() {
-  printf "%s" "$JSON" | /usr/bin/python3 -c "
+  printf "%s" "$JSON" | python3 -c "
 import json, sys
 try:
     data = json.load(sys.stdin)
-    keys = '$1'.split('.')
+    keys = sys.argv[1].split('.')
     val = data
     for k in keys:
         val = val[k]

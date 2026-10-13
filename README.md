@@ -4,33 +4,47 @@ A small macOS app: pick a wallpaper from a gallery and it sets it on every Space
 
 ## Requirements
 
-- macOS (Ventura or later)
-- Python 3 with `flask`, `pywebview` (`pip3 install -r requirements.txt`) and `pillow`
+- macOS Ventura or later, Python 3.9+
 - [matugen](https://github.com/InioX/matugen) (`cargo install matugen`)
 - [kitty](https://sw.kovidgoyal.net/kitty/), [SketchyBar](https://github.com/FelixKratz/SketchyBar), [JankyBorders](https://github.com/FelixKratz/JankyBorders)
+
+## Install
+
+```sh
+git clone https://github.com/LOI-mln/theme-manager.git
+cd theme-manager
+pip3 install -e .
+```
 
 ## Usage
 
 ```sh
-python3 app.py          # run directly
-./install.sh            # or build ~/Applications/ThemeManager.app
+python3 -m theme_manager   # run the app
+./install.sh               # or build ~/Applications/ThemeManager.app
 ```
 
-Wallpapers are read from `~/Wallpapers` (override with `THEME_MANAGER_WALLPAPERS=/path`).
+| Variable | Default | Purpose |
+|---|---|---|
+| `THEME_MANAGER_WALLPAPERS` | `~/Wallpapers` | Folder scanned for images |
+| `THEME_LOG` | unset | File where `theme.sh` appends its log |
 
-You can also run the theme script on its own:
+The theme script also works standalone:
 
 ```sh
-./theme.sh [/path/to/image.jpg]   # defaults to the current wallpaper
+scripts/theme.sh [/path/to/image.jpg]   # defaults to the current wallpaper
 ```
 
-## Files
+## Project layout
 
-| File | Role |
-|---|---|
-| `app.py` | Flask + pywebview gallery UI |
-| `theme.sh` | Extracts dominant color, runs matugen, writes kitty / SketchyBar / borders configs and reloads them |
-| `set_wallpaper_all_spaces.py` | Patches the macOS wallpaper plist to set the image on all Spaces |
+```
+theme_manager/   Flask backend, UI templates and static assets
+scripts/         theme.sh (palette + config generation), set_wallpaper_all_spaces.py
+tests/           pytest suite
+```
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

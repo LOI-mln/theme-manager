@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Theme Manager</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1 class="app-title">Theme Manager</h1>
+            <p class="app-subtitle">Gestionnaire de thèmes sketchybar, kitty et borders</p>
+        </header>
+        
+        <div class="gallery" id="gallery">
+            <!-- Wallpapers loaded dynamically -->
+        </div>
+    </div>
+
+    <div class="loader-overlay" id="loader">
+        <div class="loader-label">Application du thème</div>
+        <div class="progress-bar-container">
+            <div class="progress-bar-fill"></div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast">Thème appliqué avec succès ! ✨</div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

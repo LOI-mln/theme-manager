@@ -6,13 +6,13 @@ by directly patching the wallpaper plist database.
 Usage: python3 set_wallpaper_all_spaces.py /path/to/image.jpg
 """
 
-import sys
 import os
 import plistlib
-import subprocess
 import shutil
+import subprocess
+import sys
 import tempfile
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 PLIST_PATH = os.path.expanduser(
@@ -66,7 +66,7 @@ def main():
         plist = plistlib.load(f)
 
     config_data = make_config_data(image_path)
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)  # plist dates are naive UTC
 
     # Patch SystemDefault
     if "SystemDefault" in plist:
