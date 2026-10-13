@@ -16,6 +16,10 @@ cd theme-manager
 pip3 install -e .
 ```
 
+## Download
+
+A prebuilt, unsigned Apple Silicon `ThemeManager.app` is attached to each [release](https://github.com/LOI-mln/theme-manager/releases). On first launch, right-click the app and choose **Open** (Gatekeeper). You still need matugen, kitty, SketchyBar and JankyBorders installed. To build it yourself: `scripts/build_app.sh`.
+
 ## Usage
 
 ```sh

@@ -15,6 +15,8 @@ SCRIPTS_DIR = PKG_DIR.parent / "scripts"
 THEME_SCRIPT = SCRIPTS_DIR / "theme.sh"
 SET_WALLPAPER_SCRIPT = SCRIPTS_DIR / "set_wallpaper_all_spaces.py"
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
+# In a PyInstaller bundle sys.executable is the app itself, so use the system Python.
+PYTHON = "/usr/bin/python3" if getattr(sys, "frozen", False) else sys.executable
 HOST = "127.0.0.1"
 PORT = 5051
 
@@ -66,7 +68,7 @@ def create_app() -> Flask:
         env = tool_env()
         try:
             subprocess.run(
-                [sys.executable, str(SET_WALLPAPER_SCRIPT), str(filepath)],
+                [PYTHON, str(SET_WALLPAPER_SCRIPT), str(filepath)],
                 check=True, capture_output=True, text=True, env=env,
             )
             color = colors.dominant_color(str(filepath))

@@ -5,3 +5,7 @@ __pycache__/
 .ruff_cache/
 .venv/
 *.bak
+build/
+dist/
+*.spec
+build_entry.py
