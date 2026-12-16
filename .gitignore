@@ -1,11 +1,7 @@
 .DS_Store
-__pycache__/
-*.egg-info/
-.pytest_cache/
-.ruff_cache/
-.venv/
 *.bak
 build/
 dist/
-*.spec
-build_entry.py
+.build/
+.swiftpm/
+*.egg-info/
