@@ -241,7 +241,7 @@ echo "🔄 Rechargement sketchybar..."
 sketchybar --reload
 
 echo "🔄 Rechargement kitty..."
-kill -SIGUSR1 $(pgrep -f "kitty" | head -1) 2>/dev/null || true
+kill -SIGUSR1 "$(pgrep -f "kitty" | head -1)" 2>/dev/null || true
 
 echo "🔄 Rechargement JankyBorders..."
 killall borders 2>/dev/null || true
