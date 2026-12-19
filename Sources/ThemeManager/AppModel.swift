@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import ServiceManagement
 import ThemeManagerCore
 
 @MainActor @Observable
@@ -12,14 +13,23 @@ final class AppModel {
         let isError: Bool
     }
 
-    let library = WallpaperLibrary()
+    /// Saved to `~/.config/theme-manager/config.json` on every change.
+    var config: ThemeConfig {
+        didSet { configDidChange(from: oldValue) }
+    }
+    private(set) var library: WallpaperLibrary
     let explorers = Dictionary(uniqueKeysWithValues: WallpaperSource.allCases.map { ($0, ExploreModel(source: $0)) })
     private let catalog = RemoteCatalog()
 
     var tab = Tab.library
     var wallpapers: [URL] = []
     var libraryNames: Set<String> = []
-    var currentName = UserDefaults.standard.string(forKey: "currentWallpaper")
+    /// The wallpaper and palette of the last apply, from this app or the command line.
+    private(set) var currentWallpaper: URL?
+    private(set) var palette: Palette?
+    private(set) var lastReport: ApplyReport?
+    /// Most recently applied first.
+    private(set) var recents: [URL] = []
     /// Label of the blocking operation in progress, if any.
     var activity: String?
     var toast: Toast?
@@ -27,8 +37,89 @@ final class AppModel {
     /// Ids of the online wallpapers being downloaded.
     var downloading: Set<String> = []
 
+    private var rotation: Timer?
+    private var pendingRetheme: Task<Void, Never>?
+    private var appearanceObserver: NSObjectProtocol?
+
+    init() {
+        var loadError: String?
+        var loaded = ThemeConfig()
+        do {
+            loaded = try ThemeConfig.load()
+        } catch {
+            loadError = "config.json est invalide, réglages par défaut utilisés : \(error.localizedDescription)"
+        }
+        config = loaded
+        library = loaded.library
+        recents = (UserDefaults.standard.stringArray(forKey: "recentWallpapers") ?? [])
+            .map { URL(fileURLWithPath: $0) }
+        readCurrentTheme()
+        scheduleRotation()
+        AppDelegate.terminateAfterLastWindowClosed = !config.showMenuBarIcon
+        if let loadError { show(loadError, isError: true) }
+
+        // In automatic appearance, follow the system when it switches between light and dark.
+        appearanceObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.config.appearance == .auto else { return }
+                self.scheduleRetheme(after: .seconds(1))
+            }
+        }
+    }
+
     func show(_ message: String, isError: Bool = false) {
         toast = Toast(message: message, isError: isError)
+    }
+
+    // MARK: Settings
+
+    private func configDidChange(from old: ThemeConfig) {
+        guard config != old else { return }
+        do {
+            try config.save()
+        } catch {
+            show("Réglages non enregistrés : \(error.localizedDescription)", isError: true)
+        }
+        if config.wallpaperFolder != old.wallpaperFolder {
+            library = config.library
+            reload()
+        }
+        if config.rotationMinutes != old.rotationMinutes { scheduleRotation() }
+        AppDelegate.terminateAfterLastWindowClosed = !config.showMenuBarIcon
+
+        // Anything that changes the generated files is applied right away, so settings preview live.
+        let themeChanged = config.scheme != old.scheme || config.appearance != old.appearance
+            || config.ansiStyle != old.ansiStyle || config.contrast != old.contrast
+            || config.targets != old.targets
+        if themeChanged { scheduleRetheme(after: .milliseconds(400)) }
+    }
+
+    func isEnabled(_ target: ThemeTarget) -> Bool {
+        ThemeEngine(config: config).isEnabled(target)
+    }
+
+    func setEnabled(_ enabled: Bool, for target: ThemeTarget) {
+        config.targets[target.id] = enabled
+    }
+
+    /// Bumped after each change so views re-read the system's login item state.
+    private var loginItemRevision = 0
+
+    var launchesAtLogin: Bool {
+        get {
+            _ = loginItemRevision
+            return SMAppService.mainApp.status == .enabled
+        }
+        set {
+            do {
+                if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            } catch {
+                show("Ouverture à la connexion : \(error.localizedDescription)", isError: true)
+            }
+            loginItemRevision += 1
+        }
     }
 
     // MARK: Library
@@ -75,26 +166,79 @@ final class AppModel {
 
     func apply(_ url: URL) async {
         guard activity == nil else { return }
-        await performApply(url)
+        await performApply(url, setWallpaper: nil)
     }
 
-    private func performApply(_ url: URL) async {
-        guard let script = ThemeApplier.locateScript() else {
-            activity = nil
-            show(ThemeError.scriptNotFound.localizedDescription, isError: true)
+    /// Applies a random wallpaper of the library, other than the current one.
+    func applyRandom() async {
+        if wallpapers.isEmpty { reload() }
+        let candidates = wallpapers.filter { $0.standardizedFileURL != currentWallpaper?.standardizedFileURL }
+        guard let pick = (candidates.isEmpty ? wallpapers : candidates).randomElement() else {
+            show("La bibliothèque est vide", isError: true)
             return
         }
+        await apply(pick)
+    }
+
+    /// Regenerates the theme from the current wallpaper without setting it again.
+    func retheme() async {
+        guard activity == nil, let current = currentWallpaper,
+              FileManager.default.fileExists(atPath: current.path) else { return }
+        await performApply(current, setWallpaper: false)
+    }
+
+    private func scheduleRetheme(after delay: Duration) {
+        pendingRetheme?.cancel()
+        pendingRetheme = Task {
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            await retheme()
+        }
+    }
+
+    private func performApply(_ url: URL, setWallpaper: Bool?) async {
         activity = "Application du thème…"
         defer { activity = nil }
+        let engine = ThemeEngine(config: config)
         do {
-            try await Task.detached(priority: .userInitiated) {
-                try ThemeApplier.apply(image: url, script: script)
+            let report = try await Task.detached(priority: .userInitiated) {
+                try engine.apply(image: url, setWallpaper: setWallpaper)
             }.value
-            currentName = url.lastPathComponent
-            UserDefaults.standard.set(currentName, forKey: "currentWallpaper")
-            show("Thème appliqué")
+            lastReport = report
+            palette = report.palette
+            currentWallpaper = url
+            remember(url)
+            if let failure = report.failures.first {
+                let others = report.failures.count > 1 ? " (+\(report.failures.count - 1))" : ""
+                show("Thème appliqué, sauf \(failure.name)\(others) : \(failure.error ?? "")", isError: true)
+            } else {
+                show("Thème appliqué")
+            }
         } catch {
             show(error.localizedDescription, isError: true)
+        }
+    }
+
+    private func remember(_ url: URL) {
+        recents.removeAll { $0.standardizedFileURL == url.standardizedFileURL }
+        recents.insert(url, at: 0)
+        recents = Array(recents.prefix(8))
+        UserDefaults.standard.set(recents.map(\.path), forKey: "recentWallpapers")
+    }
+
+    /// Picks up the last apply, including one made from the command line.
+    func readCurrentTheme() {
+        guard let saved = Exports.load(from: ThemeContext().exportDirectory) else { return }
+        palette = saved.palette
+        currentWallpaper = saved.wallpaper
+    }
+
+    private func scheduleRotation() {
+        rotation?.invalidate()
+        rotation = nil
+        guard config.rotationMinutes > 0 else { return }
+        rotation = Timer.scheduledTimer(withTimeInterval: TimeInterval(config.rotationMinutes * 60), repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.applyRandom() }
         }
     }
 
@@ -113,7 +257,7 @@ final class AppModel {
             activity = nil
             return
         }
-        await performApply(url)
+        await performApply(url, setWallpaper: nil)
     }
 
     private func download(_ wallpaper: RemoteWallpaper) async -> URL? {

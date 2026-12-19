@@ -63,7 +63,7 @@ struct LibraryView: View {
             source: .file(url),
             title: name,
             actionLabel: "Appliquer",
-            badge: name == model.currentName ? "checkmark.circle.fill" : nil
+            badge: url.standardizedFileURL == model.currentWallpaper?.standardizedFileURL ? "checkmark.circle.fill" : nil
         ) {
             Task { await model.apply(url) }
         }

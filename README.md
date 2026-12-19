@@ -6,8 +6,8 @@
 
 <p align="center">
   Pick a wallpaper, get a matching desktop.<br>
-  A native macOS app that sets your wallpaper on every Space and recolors
-  <b>kitty</b>, <b>SketchyBar</b> and <b>JankyBorders</b> to match.
+  A native macOS app that sets your wallpaper on every Space and recolors your terminal,
+  <b>SketchyBar</b>, <b>JankyBorders</b> and anything you can script to match.
 </p>
 
 <p align="center">
@@ -23,11 +23,14 @@
 
 - [Features](#features)
 - [How it works](#how-it-works)
+- [What gets themed](#what-gets-themed)
 - [Online galleries](#online-galleries)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Usage](#usage)
-- [Configuration](#configuration)
+- [Command line](#command-line)
+- [Palette files and hooks](#palette-files-and-hooks)
+- [Settings](#settings)
 - [Files it writes](#files-it-writes)
 - [Network and privacy](#network-and-privacy)
 - [Project layout](#project-layout)
@@ -38,14 +41,15 @@
 
 ## Features
 
-- **Native app.** SwiftUI, no Python, no web view, no background server. One small binary.
-- **One click to re-theme.** Click a wallpaper: it is set on *every* Space and display, and the terminal, bar and window borders are recolored from it.
-- **Local library.** Shows the images of `~/Wallpapers`, most recently added first, with a check mark on the one in use.
-- **Import your own images.** Use the **+** button, `⌘O`, or drop files anywhere on the window. Files are copied into the library, never moved or overwritten.
-- **Huge online galleries.** Browse Wallhaven, Wikimedia Commons, Bing's photo of the day and Unsplash from the sidebar, with infinite scrolling. No account, no API key.
-- **4K by default.** Online results are landscape images of at least 3840×2160 unless you change the filter.
-- **Preview before you commit.** Click an online image for a full-size preview, then add it to the library or apply it directly.
-- **Fast.** Thumbnails are downsampled off the main thread and cached on disk, so even 60-megapixel upscaled PNGs do not slow the grid down.
+- **Native app.** SwiftUI, no Python, no shell script, no background server. One small binary.
+- **One click to re-theme.** Click a wallpaper: it is set on *every* Space and display, and everything below is recolored from it.
+- **Any terminal.** kitty, Ghostty, Alacritty, WezTerm and iTerm2 each get a native theme file; any other terminal that is open can be recolored live with escape sequences.
+- **Nothing is all-or-nothing.** Targets are detected, can be switched on and off, and fail independently: a bar that is not running no longer stops your terminal from being themed.
+- **Scriptable.** The palette is exported as JSON, shell, fish and CSS, your own hook scripts run after every apply, and the app doubles as a command-line tool.
+- **Light, dark or automatic.** Nine Material You scheme variants, a contrast setting, and an automatic mode that re-themes when macOS switches appearance.
+- **Rotation and menu bar.** A random wallpaper every 15 minutes to every day, and a menu bar icon for a random pick or a recent wallpaper without opening the window.
+- **Local library.** Shows the images of `~/Wallpapers` (or any folder you choose), most recently added first. Import with the **+** button, `⌘O`, or by dropping files on the window.
+- **Huge online galleries.** Wallhaven, Wikimedia Commons, Bing's photo of the day and Unsplash, in 4K by default, with preview before you download. No account, no API key.
 
 The interface is in French.
 
@@ -56,16 +60,40 @@ flowchart LR
     A[Wallpaper<br>local or downloaded] --> B[Set on every Space<br>and display]
     A --> C[Average color]
     C --> D[matugen<br>Material You palette]
-    D --> E[kitty<br>colors.conf]
-    D --> F[SketchyBar<br>colors.lua]
-    D --> G[JankyBorders<br>bordersrc]
-    E & F & G --> H[Reload the three tools]
+    D --> E[Terminals]
+    D --> F[SketchyBar<br>JankyBorders]
+    D --> G[Palette files<br>JSON, sh, fish, CSS]
+    G --> H[Your hooks]
 ```
 
 1. **Wallpaper.** macOS only lets apps change the wallpaper of the current Space. To change all of them, the app rewrites the wallpaper store (`~/Library/Application Support/com.apple.wallpaper/Store/Index.plist`) so every Space and display points at the image, then restarts `WallpaperAgent`. Screen saver settings are left alone.
 2. **Seed color.** The image is reduced to 50 pixels and averaged into one `#rrggbb` color.
-3. **Palette.** [`matugen`](https://github.com/InioX/matugen) turns that color into a dark Material You palette (`scheme-tonal-spot`).
-4. **Configs.** `scripts/theme.sh` writes the palette into the kitty, SketchyBar and JankyBorders config files and reloads the three tools.
+3. **Palette.** [`matugen`](https://github.com/InioX/matugen) turns that color into a Material You palette, in the scheme and appearance you chose.
+4. **Targets.** Each enabled target writes its own file and reloads its tool. Then the palette files are exported and your hooks run.
+
+## What gets themed
+
+| Target | File written | One-time setup | Live reload |
+|---|---|---|---|
+| **kitty** | `~/.config/kitty/colors.conf` | None: `include colors.conf` is appended to `kitty.conf` once | Yes (`SIGUSR1`) |
+| **Ghostty** | `~/.config/ghostty/themes/theme-manager` | `theme = theme-manager` | Yes on 1.2+ (`SIGUSR2`); older versions: `⌘⇧,` |
+| **Alacritty** | `~/.config/alacritty/theme-manager.toml` | `[general]`<br>`import = ["theme-manager.toml"]` | Yes on 0.14+ (config watcher) |
+| **WezTerm** | `~/.config/wezterm/colors/theme-manager.toml` | `config.color_scheme = 'theme-manager'` | Yes (the app touches `wezterm.lua`) |
+| **iTerm2** | Dynamic profile "Theme Manager" | Select the profile, or set it as default | New sessions; see note |
+| **Any open terminal** | Escape sequences sent to every open terminal | Opt-in; add `cat ~/.cache/theme-manager/sequences` to your shell startup for new windows | Yes |
+| **SketchyBar** | `~/.config/sketchybar/colors.lua` | None (layout of [FelixKratz's Lua config](https://github.com/FelixKratz/dotfiles)) | Yes (`sketchybar --reload`) |
+| **JankyBorders** | `~/.config/borders/bordersrc` | None | Yes (settings sent to the running instance) |
+| **Palette files** | `~/.cache/theme-manager/` | Use them from your own configs | — |
+
+Things worth knowing:
+
+- A target is on when its tool is detected (its config folder or app exists). Switch any of them in **Réglages › Cibles**, where the setup line can be copied.
+- Apart from kitty's include line, your own config files are never edited: each terminal gets a separate theme file that you reference once.
+- **JankyBorders**: only the two colors of an existing `bordersrc` are replaced, so your width, style and lists are kept. A running instance is updated in place rather than restarted.
+- **SketchyBar** and JankyBorders that are not running are simply themed for their next start.
+- **ANSI colors** come in two styles. *Harmonized* (default) takes all sixteen colors from the palette, so the terminal matches the wallpaper but "red" may be pink or blue. *Semantic* keeps red, green, yellow, blue, magenta and cyan recognizable, nudged toward the palette; choose it if you rely on colors in `git diff` or test output.
+- **Apple's Terminal** has no supported way to change its ANSI colors from outside and ignores the escape sequences.
+- **Tested here**: kitty, SketchyBar and JankyBorders. Ghostty, Alacritty, WezTerm and iTerm2 support was written against each project's documentation and source; whether open iTerm2 sessions recolor without reselecting the profile is not confirmed. Reports are welcome.
 
 ## Online galleries
 
@@ -90,10 +118,9 @@ Downloaded files are named after their source (`wallhaven-rqwpmj.png`, `bing-202
 | | |
 |---|---|
 | **System** | macOS 14 (Sonoma) or later, Apple Silicon or Intel |
-| **Palette** | [matugen](https://github.com/InioX/matugen), installed with `cargo install matugen` (expected at `~/.cargo/bin/matugen`) |
-| **Themed tools** | [kitty](https://sw.kovidgoyal.net/kitty/), [SketchyBar](https://github.com/FelixKratz/SketchyBar), [JankyBorders](https://github.com/FelixKratz/JankyBorders) |
+| **Palette** | [matugen](https://github.com/InioX/matugen) 2.x to 4.x (`cargo install matugen` or `brew install matugen`), found in Homebrew, cargo, nix and `~/.local/bin` locations |
+| **Themed tools** | Whichever you use: [kitty](https://sw.kovidgoyal.net/kitty/), [Ghostty](https://ghostty.org), [Alacritty](https://alacritty.org), [WezTerm](https://wezterm.org), [iTerm2](https://iterm2.com), [SketchyBar](https://github.com/FelixKratz/SketchyBar), [JankyBorders](https://github.com/FelixKratz/JankyBorders). None is required. |
 | **To build** | Xcode 16 or the Swift 6 toolchain |
-| **For `theme.sh`** | `python3` on the `PATH` (the one shipped with the Xcode command line tools is enough) |
 
 ## Installation
 
@@ -125,9 +152,13 @@ swift run ThemeManager   # run from source, no bundle
 | Action | How |
 |---|---|
 | Apply a wallpaper and its theme | Click it |
+| Random wallpaper | `⌘R`, or the menu bar icon |
+| Regenerate the theme without changing the wallpaper | `⇧⌘R` |
 | Import images | **+** in the toolbar, `⌘O`, or drop files on the window |
 | Open the wallpaper folder | Folder button in the toolbar |
 | Show a file in the Finder / move it to the Trash | Right-click the wallpaper |
+| Copy a color of the current palette | Click it at the bottom of the sidebar |
+| Settings | `⌘,` |
 
 Anything you add to the folder from the Finder shows up when you come back to the app.
 
@@ -145,45 +176,86 @@ Anything you add to the folder from the Finder shows up when you come back to th
 
 Images already in your library carry a download badge.
 
-### From the terminal
+### Menu bar and rotation
 
-The theme script works on its own, without the app. It then needs Python 3 with Pillow to compute the seed color:
+With the menu bar icon on (the default), the app keeps running after you close its window. The icon offers a random wallpaper, your recent ones, and the settings. **Réglages › Automatisation** sets a rotation interval and opens the app at login; rotation runs for as long as the app does.
+
+## Command line
+
+The app binary is also a command-line tool that uses the same settings. Install a short name once (the exact command is in **Réglages › Automatisation**):
 
 ```sh
-scripts/theme.sh                      # theme from the current wallpaper
-scripts/theme.sh /path/to/image.jpg   # theme from a given image
+mkdir -p ~/.local/bin && ln -sf ~/Applications/ThemeManager.app/Contents/MacOS/ThemeManager ~/.local/bin/theme-manager
 ```
 
-It only regenerates the theme; it does not change the wallpaper.
+| Command | Effect |
+|---|---|
+| `theme-manager apply <image>` | Set the wallpaper and theme everything. `--no-wallpaper` only themes. |
+| `theme-manager random` | Apply a random image of the library |
+| `theme-manager refresh` | Regenerate the theme from the current wallpaper, e.g. after editing `config.json` |
+| `theme-manager palette` | Show the current palette as color swatches; `--json` prints `colors.json` |
+| `theme-manager targets` | List the targets, whether each is enabled and detected, and your hooks |
+| `theme-manager help` | Usage |
 
-## Configuration
+`apply` prints one line per target and exits with status 3 if any target failed, so it is safe in scripts. Bind `theme-manager random` to a key in skhd or Raycast, or run it from `cron` or `launchd`.
 
-| Variable | Default | Purpose |
+## Palette files and hooks
+
+Every apply writes the palette to `~/.cache/theme-manager/`:
+
+| File | Use |
+|---|---|
+| `colors.json` | Everything: wallpaper path, mode, the 16 terminal colors, all Material roles, base16 |
+| `colors.sh` | `. ~/.cache/theme-manager/colors.sh` in any POSIX shell script |
+| `colors.fish` | `source ~/.cache/theme-manager/colors.fish` |
+| `colors.css` | `@import` it for CSS custom properties (`--color4`, `--md-primary`, …) |
+| `sequences` | `cat` it to recolor the current terminal |
+
+Variable names follow [pywal](https://github.com/dylanaraps/pywal) (`wallpaper`, `background`, `foreground`, `cursor`, `color0` … `color15`, and `special` / `colors` in the JSON), so configs written for pywal work by changing one path. Material roles are added with an `md_` prefix (`md_primary`, `md_surface_container`, …).
+
+**Hooks** theme anything else. Every executable file in `~/.config/theme-manager/hooks/` runs after each apply, in name order, with the wallpaper path as its argument and these variables: `THEME_WALLPAPER`, `THEME_MODE`, `THEME_COLORS_JSON`, `THEME_COLORS_SH`, `THEME_BACKGROUND`, `THEME_FOREGROUND`, `THEME_PRIMARY`, `THEME_SECONDARY`, `THEME_TERTIARY`. A hook has 30 seconds; a failing hook is reported and does not stop the others.
+
+```sh
+#!/bin/sh
+# ~/.config/theme-manager/hooks/10-tmux.sh  (chmod +x)
+. "$THEME_COLORS_SH"
+tmux set -g status-style "bg=$background,fg=$foreground" 2>/dev/null
+tmux set -g pane-active-border-style "fg=$md_primary" 2>/dev/null
+exit 0
+```
+
+## Settings
+
+Settings live in `~/.config/theme-manager/config.json`, so they can go in your dotfiles; the app and the command line share them. Every key is optional.
+
+| Key | Default | Values |
 |---|---|---|
-| `THEME_MANAGER_WALLPAPERS` | `~/Wallpapers` | Folder shown in the library; imports and downloads land there |
-| `THEME_MANAGER_SCRIPT` | the bundled `theme.sh` | Run another theme script (it receives the image path and the seed color) |
-| `THEME_LOG` | unset | File where `theme.sh` appends its output |
+| `appearance` | `"dark"` | `"dark"`, `"light"`, `"auto"` (follows macOS) |
+| `scheme` | `"scheme-tonal-spot"` | `scheme-vibrant`, `scheme-expressive`, `scheme-fidelity`, `scheme-content`, `scheme-neutral`, `scheme-monochrome`, `scheme-rainbow`, `scheme-fruit-salad` |
+| `ansiStyle` | `"harmonized"` | `"harmonized"`, `"semantic"` |
+| `contrast` | `0` | `-1` to `1` |
+| `targets` | `{}` | Explicit choices, e.g. `{"osc": true, "sketchybar": false}`; a target that is not listed is on when detected |
+| `setWallpaper` | `true` | `false` to only theme |
+| `runHooks` | `true` | |
+| `wallpaperFolder` | unset | A folder; otherwise `$THEME_MANAGER_WALLPAPERS`, then `~/Wallpapers` |
+| `rotationMinutes` | `0` | Minutes between random wallpapers; `0` is off |
+| `showMenuBarIcon` | `true` | |
 
-Environment variables are read when the app starts, so launch it from a shell to use them:
-
-```sh
-THEME_MANAGER_WALLPAPERS=~/Pictures/Walls open ~/Applications/ThemeManager.app
-```
-
-To theme other tools, edit `scripts/theme.sh`: the palette is available there as shell variables (`$PRIMARY`, `$BG`, `$SURFACE`, …).
+Target ids are `kitty`, `ghostty`, `alacritty`, `wezterm`, `iterm2`, `osc`, `sketchybar`, `borders` and `exports`. An invalid file is reported and left untouched until you change a setting in the app.
 
 ## Files it writes
 
 | Path | Why |
 |---|---|
-| `~/Wallpapers/` | Imported and downloaded images |
+| `~/Wallpapers/` (or your folder) | Imported and downloaded images |
 | `~/Library/Application Support/com.apple.wallpaper/Store/Index.plist` | Wallpaper of every Space and display |
-| `~/.config/kitty/colors.conf` | kitty colors; `include colors.conf` is appended to `kitty.conf` once if missing |
-| `~/.config/sketchybar/colors.lua` | SketchyBar colors |
-| `~/.config/borders/bordersrc` | JankyBorders colors and options |
+| The theme file of each enabled target | See [What gets themed](#what-gets-themed) |
+| `~/.config/kitty/kitty.conf` | `include colors.conf` appended once if missing |
+| `~/.cache/theme-manager/` | Palette files |
+| `~/.config/theme-manager/config.json` | Settings, written when you change one |
 | `~/Library/Caches/com.thememanager.app/` | Thumbnail and network caches; safe to delete |
 
-The three config files are **overwritten** on every apply. Keep your own tweaks elsewhere, or put them in `theme.sh`.
+Theme files are **overwritten** on every apply. Keep your own tweaks in your main config, or in a hook.
 
 ## Network and privacy
 
@@ -209,23 +281,35 @@ Sources/
     WallpaperLibrary.swift   The local folder: listing, importing
     WallpaperSetter.swift    Wallpaper on every Space and display
     DominantColor.swift      Seed color of an image
-    ThemeApplier.swift       Wallpaper + color + theme.sh
+    Matugen.swift            Runs matugen and reads its output
+    Palette.swift            Palette, the 16 terminal colors, color math
+    ThemeTarget.swift        Target model; SketchyBar, JankyBorders, exports
+    Terminals.swift          kitty, Ghostty, Alacritty, WezTerm, iTerm2, escape sequences
+    Exports.swift            colors.json, .sh, .fish, .css, sequences
+    ThemeEngine.swift        Settings, apply, hooks, report
+    Shell.swift              Finding and running command-line tools
     RemoteCatalog.swift      Shared model, query and downloads for online sources
     Wallhaven.swift  Wikimedia.swift  Bing.swift  Unsplash.swift
   ThemeManager/            SwiftUI app
-    ThemeManagerApp.swift    Entry point, window, menu commands
-    AppModel.swift           App state; one ExploreModel per online source
+    main.swift               Command line or app
+    CommandLineTool.swift    apply, random, refresh, palette, targets
+    ThemeManagerApp.swift    Window, settings, menu bar, menu commands
+    AppModel.swift           App state, rotation; one ExploreModel per online source
     ContentView.swift        Sidebar, toast, wallpaper tile
     LibraryView.swift        Local library
     ExploreView.swift        Online gallery, filters, preview sheet
+    SettingsView.swift       Settings tabs, palette strip
     ImageLoader.swift        Async thumbnails with memory and disk caches
 Tests/ThemeManagerCoreTests/
 scripts/
-  theme.sh                 Palette and config generation
   build_app.sh             Builds dist/ThemeManager.app
   make_icon.swift          Draws assets/AppIcon.icns
 assets/                    App icon
 ```
+
+### Adding a target
+
+A target is a `ThemeTarget` value: an id, a name, how to detect the tool, and a closure that writes its file from a `Palette` and reloads the tool. Add it next to the others in `Terminals.swift` or `ThemeTarget.swift` and list it in `ThemeTarget.all`; it then appears in the settings, the command line and the reports. For something personal, a [hook](#palette-files-and-hooks) is quicker.
 
 ### Adding a source
 
@@ -240,7 +324,7 @@ The sidebar, grid, preview and download then work without further changes.
 ```sh
 swift build
 swift test
-shellcheck scripts/theme.sh scripts/build_app.sh install.sh
+shellcheck scripts/build_app.sh install.sh
 swift scripts/make_icon.swift   # regenerate the icon
 ```
 
@@ -251,10 +335,16 @@ CI runs the build and tests on macOS and `shellcheck` on the scripts. See [CONTR
 **"ThemeManager can't be opened because Apple cannot check it"**
 The app is not notarized. Right-click it, choose **Open**, then confirm. Or build it yourself with `./install.sh`.
 
-**The wallpaper changes but the colors do not**
-The error is shown at the bottom of the window. The usual causes are matugen missing from `~/.cargo/bin/`, or SketchyBar not running. Run `scripts/theme.sh ~/Wallpapers/some-image.jpg` in a terminal to see the full output, or set `THEME_LOG`.
+**"matugen est introuvable"**
+Install it with `cargo install matugen` or `brew install matugen`. The app looks in `/opt/homebrew/bin`, `/usr/local/bin`, `~/.cargo/bin`, `~/.local/bin` and the nix profile locations.
 
-**The colors change but the wallpaper does not**
+**One target did not change**
+The toast names the first target that failed, and **Réglages › Cibles** shows the error or note under each target. From a terminal, `theme-manager refresh` prints a line per target.
+
+**My terminal did not change**
+Ghostty, Alacritty, WezTerm and iTerm2 need their one-time setup line (see [What gets themed](#what-gets-themed)). In Alacritty, colors set in `alacritty.toml` itself win over the imported file.
+
+**The wallpaper does not change**
 The wallpaper store only exists on macOS 14 and later, after a wallpaper has been set once in System Settings. Set any wallpaper there, then try again.
 
 **A source shows "Trop de requêtes"**
@@ -263,8 +353,8 @@ Wallhaven allows 45 requests per minute without an API key. Wait a minute and pr
 **Bing only shows about two weeks of photos**
 The archive that lists older days was unreachable, so the app fell back to Bing's own list. Press the refresh button later.
 
-**kitty does not pick up the new colors**
-Check that `kitty.conf` contains `include colors.conf`. kitty reloads its config on `SIGUSR1`, which the script sends to the first kitty process it finds.
+**Rotation stopped**
+Rotation runs while the app does. Keep the menu bar icon on, or schedule `theme-manager random` with `launchd` or `cron` instead.
 
 ## Credits
 
