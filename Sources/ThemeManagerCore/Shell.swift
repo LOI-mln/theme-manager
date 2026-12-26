@@ -65,13 +65,16 @@ public enum Shell {
         return Result(status: process.terminationStatus, output: output.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    // `-a` includes the ancestors, which pgrep and pkill skip by default: from the command line,
+    // the terminal to reload is one of them.
+
     /// Whether a process with exactly this name is running.
     public static func isRunning(_ processName: String) -> Bool {
-        (try? run(URL(fileURLWithPath: "/usr/bin/pgrep"), ["-x", processName]).succeeded) ?? false
+        (try? run(URL(fileURLWithPath: "/usr/bin/pgrep"), ["-a", "-x", processName]).succeeded) ?? false
     }
 
     /// Sends a signal to every process with exactly this name.
     public static func signal(_ signal: String, to processName: String) {
-        _ = try? run(URL(fileURLWithPath: "/usr/bin/pkill"), ["-\(signal)", "-x", processName])
+        _ = try? run(URL(fileURLWithPath: "/usr/bin/pkill"), ["-\(signal)", "-a", "-x", processName])
     }
 }

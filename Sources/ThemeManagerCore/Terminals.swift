@@ -39,7 +39,7 @@ extension ThemeTarget {
         apply: { palette, context in
             let directory = context.configHome.appendingPathComponent("kitty")
             let colors = directory.appendingPathComponent("colors.conf")
-            try context.write(kittyColors(palette.terminal(context.ansiStyle), context), to: colors)
+            try context.write(kittyColors(palette, context), to: colors)
 
             // kitty.conf has to include the file; add the line once.
             let config = directory.appendingPathComponent("kitty.conf")
@@ -51,7 +51,8 @@ extension ThemeTarget {
             return Outcome(files: [colors])
         })
 
-    static func kittyColors(_ t: TerminalColors, _ context: ThemeContext) -> String {
+    static func kittyColors(_ palette: Palette, _ context: ThemeContext) -> String {
+        let t = palette.terminal(context.ansiStyle)
         var lines = [
             context.header(comment: "#"),
             "background              \(t.background)",
@@ -70,7 +71,16 @@ extension ThemeTarget {
             lines.append("color\(index + 8)".padding(toLength: 24, withPad: " ", startingAt: 0) + t.ansi[index + 8])
             lines.append("")
         }
-        lines.append("url_color               \(t.url)")
+        lines += [
+            "url_color               \(t.url)",
+            "",
+            "active_tab_background   \(palette.primary)",
+            "active_tab_foreground   \(palette.background)",
+            "inactive_tab_background \(palette.outlineVariant)",
+            "inactive_tab_foreground \(palette.onSurfaceVariant)",
+            "active_border_color     \(palette.primary)",
+            "inactive_border_color   \(palette.outlineVariant)",
+        ]
         return lines.joined(separator: "\n") + "\n"
     }
 

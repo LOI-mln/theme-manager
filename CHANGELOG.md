@@ -4,6 +4,7 @@
 
 - Theme engine rewritten in Swift: `theme.sh` and its Python dependency are gone
 - New terminal targets: Ghostty, Alacritty, WezTerm, iTerm2, and escape sequences for any open terminal (opt-in)
+- kitty tabs and window borders follow the palette
 - Targets are detected, can be switched on and off, and fail independently; a tool that is not running no longer aborts the apply
 - JankyBorders keeps your own `bordersrc` options and is updated in place instead of restarted and relaunched
 - Palette exported to `~/.cache/theme-manager/` as JSON, shell, fish, CSS and escape sequences (pywal-compatible names)

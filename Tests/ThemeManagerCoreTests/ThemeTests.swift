@@ -116,7 +116,17 @@ final class ThemeTests: XCTestCase {
         XCTAssertTrue(colors.hasPrefix("# Généré par Theme Manager depuis : lake view.jpg\n# "))
         XCTAssertTrue(colors.contains("\nbackground              #1d2024\n"))
         XCTAssertTrue(colors.contains("\ncolor4                  #00b02d\ncolor12                 #00b02d\n"))
-        XCTAssertTrue(colors.hasSuffix("url_color               #a0cafd\n"))
+        XCTAssertTrue(colors.hasSuffix("""
+        url_color               #a0cafd
+
+        active_tab_background   #a0cafd
+        active_tab_foreground   #111418
+        inactive_tab_background #42474e
+        inactive_tab_foreground #c3c7cf
+        active_border_color     #a0cafd
+        inactive_border_color   #42474e
+
+        """))
         XCTAssertEqual(try read(".config/kitty/kitty.conf"), "font_size 13\n\ninclude colors.conf\n")
     }
 
