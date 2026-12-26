@@ -2,7 +2,7 @@
 # Builds dist/ThemeManager.app (and a zip) from the Swift package.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION="2.0.0"
+VERSION="$(sed -n 's/.*themeManagerVersion = "\(.*\)"/\1/p' Sources/ThemeManagerCore/Version.swift)"
 APP="dist/ThemeManager.app"
 
 swift build -c release
@@ -11,7 +11,6 @@ BIN="$(swift build -c release --show-bin-path)/ThemeManager"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/ThemeManager"
-cp scripts/theme.sh "$APP/Contents/Resources/theme.sh"
 cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

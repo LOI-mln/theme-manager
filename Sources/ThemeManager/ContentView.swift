@@ -21,6 +21,7 @@ struct ContentView: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom) { PaletteStrip() }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
         } detail: {
             switch model.tab {
@@ -59,6 +60,7 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.reload()  // pick up files added from Finder
+            model.readCurrentTheme()  // and a theme applied from the command line
         }
         .task { model.reload() }
     }
